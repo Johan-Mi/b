@@ -1,6 +1,7 @@
 tokens: std.MultiArrayList(Token),
 index: usize = 0,
 cst: Cst.Builder,
+oomed: bool = false,
 
 pub fn parse(
     source: [*]const u8,
@@ -8,127 +9,129 @@ pub fn parse(
     arena: std.mem.Allocator,
 ) !Cst {
     var p: Parser = .{ .tokens = tokens, .cst = .init(source, arena) };
-    try p.cst.startNode(.document);
+    p.cst.startNode(.document) catch {
+        p.oomed = true;
+    };
     while (!p.at(.eof))
-        try p.parseTopLevelItem();
+        p.parseTopLevelItem();
     p.cst.finishNode();
-    return p.cst.finish();
+    return if (p.oomed) error.OutOfMemory else p.cst.finish();
 }
 
-fn parseTopLevelItem(p: *Parser) !void {
+fn parseTopLevelItem(p: *Parser) void {
     if (!p.at(.identifier))
-        try p.@"error"()
+        p.@"error"()
     else switch (p.peekNth(1)) {
-        .@"(" => try p.parseFunction(),
-        .@";", .@"{", .@"[" => try p.parseGlobalDeclaration(),
-        else => try p.@"error"(),
+        .@"(" => p.parseFunction(),
+        .@";", .@"{", .@"[" => p.parseGlobalDeclaration(),
+        else => p.@"error"(),
     }
 }
 
-fn parseGlobalDeclaration(p: *Parser) !void {
+fn parseGlobalDeclaration(p: *Parser) void {
     std.debug.assert(p.at(.identifier));
-    try p.startNode(.global_declaration);
+    p.startNode(.global_declaration);
 
-    try p.bump();
+    p.bump();
 
     if (p.at(.@"[")) {
-        try p.startNode(.vector_size);
+        p.startNode(.vector_size);
 
-        try p.bump();
+        p.bump();
 
-        if (!try p.eat(.@"]")) {
-            try p.parseExpression();
-            _ = try p.eat(.@"]");
+        if (!p.eat(.@"]")) {
+            p.parseExpression();
+            _ = p.eat(.@"]");
         }
 
         p.cst.finishNode();
     }
 
     if (p.at(.@"{")) {
-        try p.startNode(.vector_initializer);
+        p.startNode(.vector_initializer);
 
-        try p.bump();
+        p.bump();
 
-        while (!p.at(.eof) and !try p.eat(.@"}")) {
+        while (!p.at(.eof) and !p.eat(.@"}")) {
             switch (p.peek()) {
                 .@";" => break,
-                .@"," => try p.bump(),
-                else => try p.parseExpression(),
+                .@"," => p.bump(),
+                else => p.parseExpression(),
             }
         }
 
         p.cst.finishNode();
     }
 
-    _ = try p.eat(.@";");
+    _ = p.eat(.@";");
 
     p.cst.finishNode();
 }
 
-fn parseFunction(p: *Parser) !void {
+fn parseFunction(p: *Parser) void {
     std.debug.assert(p.at(.identifier));
-    try p.startNode(.function);
+    p.startNode(.function);
 
-    try p.bump();
-    try p.parseFunctionParameters();
-    try p.parseStatement();
+    p.bump();
+    p.parseFunctionParameters();
+    p.parseStatement();
 
     p.cst.finishNode();
 }
 
-fn parseFunctionParameters(p: *Parser) !void {
+fn parseFunctionParameters(p: *Parser) void {
     std.debug.assert(p.at(.@"("));
-    try p.startNode(.function_parameters);
+    p.startNode(.function_parameters);
 
-    try p.bump();
-    while (!p.at(.eof) and !try p.eat(.@")"))
-        try p.@"error"();
+    p.bump();
+    while (!p.at(.eof) and !p.eat(.@")"))
+        p.@"error"();
 
     p.cst.finishNode();
 }
 
-fn parseStatement(p: *Parser) error{OutOfMemory}!void {
+fn parseStatement(p: *Parser) void {
     switch (p.peek()) {
-        .@";" => try p.parseNullStatement(),
-        .@"{" => try p.parseCompoundStatement(),
-        .kw_auto => try p.parseAuto(),
-        .kw_extrn => try p.parseExtrn(),
-        .kw_if => try p.parseIf(),
-        .kw_while => try p.parseWhile(),
-        else => try p.parseExpressionStatement(),
+        .@";" => p.parseNullStatement(),
+        .@"{" => p.parseCompoundStatement(),
+        .kw_auto => p.parseAuto(),
+        .kw_extrn => p.parseExtrn(),
+        .kw_if => p.parseIf(),
+        .kw_while => p.parseWhile(),
+        else => p.parseExpressionStatement(),
     }
 }
 
-fn parseNullStatement(p: *Parser) !void {
+fn parseNullStatement(p: *Parser) void {
     std.debug.assert(p.at(.@";"));
-    try p.startNode(.null_statement);
+    p.startNode(.null_statement);
 
-    try p.bump();
+    p.bump();
 
     p.cst.finishNode();
 }
 
-fn parseCompoundStatement(p: *Parser) !void {
+fn parseCompoundStatement(p: *Parser) void {
     std.debug.assert(p.at(.@"{"));
-    try p.startNode(.compound_statement);
+    p.startNode(.compound_statement);
 
-    try p.bump();
-    while (!p.at(.eof) and !try p.eat(.@"}"))
-        try p.parseStatement();
+    p.bump();
+    while (!p.at(.eof) and !p.eat(.@"}"))
+        p.parseStatement();
 
     p.cst.finishNode();
 }
 
-fn parseAuto(p: *Parser) !void {
+fn parseAuto(p: *Parser) void {
     std.debug.assert(p.at(.kw_auto));
-    try p.startNode(.auto);
+    p.startNode(.auto);
 
-    try p.bump();
+    p.bump();
     while (true) {
         switch (p.peek()) {
-            .identifier, .@"," => try p.bump(),
+            .identifier, .@"," => p.bump(),
             .@";" => {
-                try p.bump();
+                p.bump();
                 break;
             },
             else => break,
@@ -138,16 +141,16 @@ fn parseAuto(p: *Parser) !void {
     p.cst.finishNode();
 }
 
-fn parseExtrn(p: *Parser) !void {
+fn parseExtrn(p: *Parser) void {
     std.debug.assert(p.at(.kw_extrn));
-    try p.startNode(.extrn);
+    p.startNode(.extrn);
 
-    try p.bump();
+    p.bump();
     while (true) {
         switch (p.peek()) {
-            .identifier, .@"," => try p.bump(),
+            .identifier, .@"," => p.bump(),
             .@";" => {
-                try p.bump();
+                p.bump();
                 break;
             },
             else => break,
@@ -157,93 +160,93 @@ fn parseExtrn(p: *Parser) !void {
     p.cst.finishNode();
 }
 
-fn parseIf(p: *Parser) !void {
+fn parseIf(p: *Parser) void {
     std.debug.assert(p.at(.kw_if));
-    try p.startNode(.@"if");
+    p.startNode(.@"if");
 
-    try p.bump();
-    _ = try p.eat(.@"(");
-    try p.parseExpression();
-    _ = try p.eat(.@")");
-    try p.parseStatement();
+    p.bump();
+    _ = p.eat(.@"(");
+    p.parseExpression();
+    _ = p.eat(.@")");
+    p.parseStatement();
 
     p.cst.finishNode();
 }
 
-fn parseWhile(p: *Parser) !void {
+fn parseWhile(p: *Parser) void {
     std.debug.assert(p.at(.kw_while));
-    try p.startNode(.@"while");
+    p.startNode(.@"while");
 
-    try p.bump();
-    _ = try p.eat(.@"(");
-    try p.parseExpression();
-    _ = try p.eat(.@")");
-    try p.parseStatement();
-
-    p.cst.finishNode();
-}
-
-fn parseExpressionStatement(p: *Parser) !void {
-    try p.startNode(.expression_statement);
-
-    try p.parseExpression();
-    _ = try p.eat(.@";");
+    p.bump();
+    _ = p.eat(.@"(");
+    p.parseExpression();
+    _ = p.eat(.@")");
+    p.parseStatement();
 
     p.cst.finishNode();
 }
 
-fn parseExpression(p: *Parser) error{OutOfMemory}!void {
-    try p.parseExpressionRecursively(0);
+fn parseExpressionStatement(p: *Parser) void {
+    p.startNode(.expression_statement);
+
+    p.parseExpression();
+    _ = p.eat(.@";");
+
+    p.cst.finishNode();
 }
 
-fn parseAtom(p: *Parser) !void {
+fn parseExpression(p: *Parser) void {
+    p.parseExpressionRecursively(0);
+}
+
+fn parseAtom(p: *Parser) void {
     switch (p.peek()) {
         .identifier => if (p.peekNth(1) == .@"(")
-            try p.parseFunctionCall()
+            p.parseFunctionCall()
         else
-            try p.parseVariable(),
+            p.parseVariable(),
         .number, .string_literal, .character_literal, .bcd_literal => {
-            try p.bump();
+            p.bump();
         },
-        .@"(" => try p.parseParenthesizedExpression(),
-        else => try p.@"error"(),
+        .@"(" => p.parseParenthesizedExpression(),
+        else => p.@"error"(),
     }
 }
 
-fn parseVariable(p: *Parser) !void {
+fn parseVariable(p: *Parser) void {
     std.debug.assert(p.at(.identifier));
-    try p.startNode(.variable);
+    p.startNode(.variable);
 
-    try p.bump();
+    p.bump();
 
     p.cst.finishNode();
 }
 
-fn parseParenthesizedExpression(p: *Parser) !void {
+fn parseParenthesizedExpression(p: *Parser) void {
     std.debug.assert(p.at(.@"("));
-    try p.startNode(.parenthesized_expression);
+    p.startNode(.parenthesized_expression);
 
-    try p.bump();
-    try p.parseExpression();
-    _ = try p.eat(.@")");
+    p.bump();
+    p.parseExpression();
+    _ = p.eat(.@")");
 
     p.cst.finishNode();
 }
 
-fn parseFunctionCall(p: *Parser) !void {
+fn parseFunctionCall(p: *Parser) void {
     std.debug.assert(p.at(.identifier));
-    try p.startNode(.function_call);
+    p.startNode(.function_call);
 
-    try p.bump();
+    p.bump();
 
     std.debug.assert(p.at(.@"("));
-    try p.startNode(.arguments);
+    p.startNode(.arguments);
 
-    try p.bump();
-    while (!p.at(.eof) and !try p.eat(.@")")) {
+    p.bump();
+    while (!p.at(.eof) and !p.eat(.@")")) {
         switch (p.peek()) {
-            .@"," => try p.bump(),
-            else => try p.parseExpression(),
+            .@"," => p.bump(),
+            else => p.parseExpression(),
         }
     }
 
@@ -251,41 +254,45 @@ fn parseFunctionCall(p: *Parser) !void {
     p.cst.finishNode();
 }
 
-fn parseExpressionRecursively(p: *Parser, bp_min: BindingPower) !void {
-    const checkpoint = try p.makeCheckpoint();
+fn parseExpressionRecursively(p: *Parser, bp_min: BindingPower) void {
+    const checkpoint = p.makeCheckpoint();
 
     if (prefixBindingPower(p.peek())) |bp_right| {
-        try p.startNode(.prefix_operation);
-        try p.bump();
-        try p.parseExpressionRecursively(bp_right);
+        p.startNode(.prefix_operation);
+        p.bump();
+        p.parseExpressionRecursively(bp_right);
         p.cst.finishNode();
-    } else try p.parseAtom();
+    } else p.parseAtom();
 
     while (true) {
         const op = p.peek();
         if (postfixBindingPower(op)) |bp_left| {
             if (bp_left < bp_min) break;
 
-            try p.bump();
+            p.bump();
             if (op == .@"[") {
-                try p.parseExpression();
-                _ = try p.eat(.@"]");
+                p.parseExpression();
+                _ = p.eat(.@"]");
             }
 
-            try p.cst.finishNodeAt(checkpoint, .postfix_operation);
+            p.cst.finishNodeAt(checkpoint, .postfix_operation) catch {
+                p.oomed = true;
+            };
         } else if (infixBindingPower(op)) |bp| {
             if (bp.left < bp_min) break;
 
-            try p.bump();
+            p.bump();
             if (op == .@"?") {
-                try p.parseExpression();
-                _ = try p.eat(.@":");
+                p.parseExpression();
+                _ = p.eat(.@":");
             }
-            try p.startNode(.rhs);
-            try p.parseExpressionRecursively(bp.right);
+            p.startNode(.rhs);
+            p.parseExpressionRecursively(bp.right);
             p.cst.finishNode();
 
-            try p.cst.finishNodeAt(checkpoint, .infix_operation);
+            p.cst.finishNodeAt(checkpoint, .infix_operation) catch {
+                p.oomed = true;
+            };
         } else {
             break;
         }
@@ -360,68 +367,74 @@ pub fn infixBindingPower(kind: SyntaxKind) ?struct { left: BindingPower, right: 
     };
 }
 
-fn @"error"(p: *Parser) !void {
-    try p.startNode(.@"error");
-    try p.parseAnything();
+fn @"error"(p: *Parser) void {
+    p.startNode(.@"error");
+    p.parseAnything();
     p.cst.finishNode();
 }
 
-fn parseAnything(p: *Parser) !void {
+fn parseAnything(p: *Parser) void {
     switch (p.peek()) {
         .@"(" => {
-            try p.bump();
-            while (!p.at(.eof) and !try p.eat(.@")"))
-                try p.parseAnything();
+            p.bump();
+            while (!p.at(.eof) and !p.eat(.@")"))
+                p.parseAnything();
         },
         .@"{" => {
-            try p.bump();
-            while (!p.at(.eof) and !try p.eat(.@"}"))
-                try p.parseAnything();
+            p.bump();
+            while (!p.at(.eof) and !p.eat(.@"}"))
+                p.parseAnything();
         },
         .@"[" => {
-            try p.bump();
-            while (!p.at(.eof) and !try p.eat(.@"]"))
-                try p.parseAnything();
+            p.bump();
+            while (!p.at(.eof) and !p.eat(.@"]"))
+                p.parseAnything();
         },
-        .@";" => try p.parseNullStatement(),
-        .kw_auto => try p.parseAuto(),
-        .kw_extrn => try p.parseExtrn(),
-        .kw_if => try p.parseIf(),
-        .kw_while => try p.parseWhile(),
-        else => try p.bump(),
+        .@";" => p.parseNullStatement(),
+        .kw_auto => p.parseAuto(),
+        .kw_extrn => p.parseExtrn(),
+        .kw_if => p.parseIf(),
+        .kw_while => p.parseWhile(),
+        else => p.bump(),
     }
 }
 
-fn bump(p: *Parser) !void {
+fn bump(p: *Parser) void {
     while (!p.at(.eof)) {
         const token = p.tokens.get(p.index);
-        try p.cst.token(token.kind, token.source.len);
+        p.cst.token(token.kind, token.source.len) catch {
+            p.oomed = true;
+        };
         p.index += 1;
         if (token.kind != .trivia) break;
     }
 }
 
-fn startNode(p: *Parser, kind: SyntaxKind) !void {
-    try p.skipTrivia();
-    try p.cst.startNode(kind);
+fn startNode(p: *Parser, kind: SyntaxKind) void {
+    p.skipTrivia();
+    p.cst.startNode(kind) catch {
+        p.oomed = true;
+    };
 }
 
-fn makeCheckpoint(p: *Parser) !Cst.Builder.Checkpoint {
-    try p.skipTrivia();
+fn makeCheckpoint(p: *Parser) Cst.Builder.Checkpoint {
+    p.skipTrivia();
     return p.cst.makeCheckpoint();
 }
 
-fn skipTrivia(p: *Parser) !void {
+fn skipTrivia(p: *Parser) void {
     while (p.index < p.tokens.len) : (p.index += 1) {
         const token = p.tokens.get(p.index);
         if (token.kind != .trivia) break;
-        try p.cst.token(token.kind, token.source.len);
+        p.cst.token(token.kind, token.source.len) catch {
+            p.oomed = true;
+        };
     }
 }
 
-fn eat(p: *Parser, kind: SyntaxKind) !bool {
+fn eat(p: *Parser, kind: SyntaxKind) bool {
     if (p.at(kind)) {
-        try p.bump();
+        p.bump();
         return true;
     } else return false;
 }
