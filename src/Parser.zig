@@ -11,7 +11,7 @@ pub fn parse(
     try p.cst.startNode(.document);
     while (!p.at(.eof))
         try p.parseTopLevelItem();
-    try p.cst.finishNode();
+    p.cst.finishNode();
     return p.cst.finish();
 }
 
@@ -41,7 +41,7 @@ fn parseGlobalDeclaration(p: *Parser) !void {
             _ = try p.eat(.@"]");
         }
 
-        try p.cst.finishNode();
+        p.cst.finishNode();
     }
 
     if (p.at(.@"{")) {
@@ -57,12 +57,12 @@ fn parseGlobalDeclaration(p: *Parser) !void {
             }
         }
 
-        try p.cst.finishNode();
+        p.cst.finishNode();
     }
 
     _ = try p.eat(.@";");
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseFunction(p: *Parser) !void {
@@ -73,7 +73,7 @@ fn parseFunction(p: *Parser) !void {
     try p.parseFunctionParameters();
     try p.parseStatement();
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseFunctionParameters(p: *Parser) !void {
@@ -84,7 +84,7 @@ fn parseFunctionParameters(p: *Parser) !void {
     while (!p.at(.eof) and !try p.eat(.@")"))
         try p.@"error"();
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseStatement(p: *Parser) error{OutOfMemory}!void {
@@ -105,7 +105,7 @@ fn parseNullStatement(p: *Parser) !void {
 
     try p.bump();
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseCompoundStatement(p: *Parser) !void {
@@ -116,7 +116,7 @@ fn parseCompoundStatement(p: *Parser) !void {
     while (!p.at(.eof) and !try p.eat(.@"}"))
         try p.parseStatement();
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseAuto(p: *Parser) !void {
@@ -135,7 +135,7 @@ fn parseAuto(p: *Parser) !void {
         }
     }
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseExtrn(p: *Parser) !void {
@@ -154,7 +154,7 @@ fn parseExtrn(p: *Parser) !void {
         }
     }
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseIf(p: *Parser) !void {
@@ -167,7 +167,7 @@ fn parseIf(p: *Parser) !void {
     _ = try p.eat(.@")");
     try p.parseStatement();
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseWhile(p: *Parser) !void {
@@ -180,7 +180,7 @@ fn parseWhile(p: *Parser) !void {
     _ = try p.eat(.@")");
     try p.parseStatement();
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseExpressionStatement(p: *Parser) !void {
@@ -189,7 +189,7 @@ fn parseExpressionStatement(p: *Parser) !void {
     try p.parseExpression();
     _ = try p.eat(.@";");
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseExpression(p: *Parser) error{OutOfMemory}!void {
@@ -216,7 +216,7 @@ fn parseVariable(p: *Parser) !void {
 
     try p.bump();
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseParenthesizedExpression(p: *Parser) !void {
@@ -227,7 +227,7 @@ fn parseParenthesizedExpression(p: *Parser) !void {
     try p.parseExpression();
     _ = try p.eat(.@")");
 
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseFunctionCall(p: *Parser) !void {
@@ -247,8 +247,8 @@ fn parseFunctionCall(p: *Parser) !void {
         }
     }
 
-    try p.cst.finishNode();
-    try p.cst.finishNode();
+    p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseExpressionRecursively(p: *Parser, bp_min: BindingPower) !void {
@@ -258,7 +258,7 @@ fn parseExpressionRecursively(p: *Parser, bp_min: BindingPower) !void {
         try p.startNode(.prefix_operation);
         try p.bump();
         try p.parseExpressionRecursively(bp_right);
-        try p.cst.finishNode();
+        p.cst.finishNode();
     } else try p.parseAtom();
 
     while (true) {
@@ -283,7 +283,7 @@ fn parseExpressionRecursively(p: *Parser, bp_min: BindingPower) !void {
             }
             try p.startNode(.rhs);
             try p.parseExpressionRecursively(bp.right);
-            try p.cst.finishNode();
+            p.cst.finishNode();
 
             try p.cst.finishNodeAt(checkpoint, .infix_operation);
         } else {
@@ -363,7 +363,7 @@ pub fn infixBindingPower(kind: SyntaxKind) ?struct { left: BindingPower, right: 
 fn @"error"(p: *Parser) !void {
     try p.startNode(.@"error");
     try p.parseAnything();
-    try p.cst.finishNode();
+    p.cst.finishNode();
 }
 
 fn parseAnything(p: *Parser) !void {

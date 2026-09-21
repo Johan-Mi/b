@@ -86,7 +86,7 @@ pub const Builder = struct {
         });
     }
 
-    pub fn finishNode(builder: *Builder) !void {
+    pub fn finishNode(builder: *Builder) void {
         const index = @intFromEnum(builder.stack.pop().?);
         const source = &builder.cst.nodes.items(.source)[index];
         source.len = builder.source - source.ptr;
