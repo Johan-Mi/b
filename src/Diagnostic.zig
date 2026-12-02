@@ -16,6 +16,8 @@ pub const S = struct {
     mode: std.Io.Terminal.Mode,
     /// Must be assigned if any diagnostics have spans.
     source_code_start: [*]const u8 = undefined,
+    oomed: bool = false,
+    ok: bool = true,
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ) !Diagnostic.S {
         return .{
@@ -28,11 +30,16 @@ pub const S = struct {
         return try std.fmt.allocPrint(diagnostics.allocator, fmt, args);
     }
 
-    pub fn emit(diagnostics: *Diagnostic.S, diagnostic: Diagnostic) !void {
-        try diagnostics.items.append(diagnostics.allocator, diagnostic);
+    pub fn emit(diagnostics: *Diagnostic.S, diagnostic: Diagnostic) void {
+        if (diagnostic.level == .@"error") diagnostics.ok = false;
+        diagnostics.items.append(diagnostics.allocator, diagnostic) catch |err| switch (err) {
+            error.OutOfMemory => diagnostics.oomed = true,
+        };
     }
 
     pub fn show(diagnostics: Diagnostic.S, io: std.Io) !void {
+        if (diagnostics.oomed) return error.OutOfMemory;
+
         var buffer: [1024]u8 = undefined;
         var writer = std.Io.File.stderr().writer(io, &buffer);
         var terminal: std.Io.Terminal = .{ .writer = &writer.interface, .mode = diagnostics.mode };
@@ -57,10 +64,6 @@ pub const S = struct {
             try terminal.writer.print(": {s}\n", .{message});
         }
         try terminal.setColor(.reset);
-    }
-
-    pub fn isOk(diagnostics: Diagnostic.S) bool {
-        return std.mem.indexOfScalar(Level, diagnostics.items.items(.level), .@"error") == null;
     }
 };
 

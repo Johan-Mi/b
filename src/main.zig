@@ -4,10 +4,10 @@ pub fn main(init: std.process.Init) !u8 {
     var diagnostics: Diagnostic.S = try .init(allocator, init.io, init.minimal.environ);
 
     realMain(init, &diagnostics) catch |err|
-        try diagnostics.emit(.@"error"(@errorName(err)));
+        diagnostics.emit(.@"error"(@errorName(err)));
 
     try diagnostics.show(init.io);
-    return @intFromBool(!diagnostics.isOk());
+    return @intFromBool(!diagnostics.ok);
 }
 
 fn realMain(init: std.process.Init, diagnostics: *Diagnostic.S) !void {
@@ -15,19 +15,21 @@ fn realMain(init: std.process.Init, diagnostics: *Diagnostic.S) !void {
         var iter = init.minimal.args.iterate();
         const me = iter.next() orelse "b";
         const source_path = iter.next() orelse {
-            try diagnostics.emit(.@"error"("no source file provided"));
+            diagnostics.emit(.@"error"("no source file provided"));
             const usage = try diagnostics.format("usage: {s} SOURCE.b", .{me});
-            return try diagnostics.emit(.note(usage));
+            diagnostics.emit(.note(usage));
+            return;
         };
         if (iter.next()) |_| {
-            try diagnostics.emit(.@"error"("too many command line arguments"));
+            diagnostics.emit(.@"error"("too many command line arguments"));
             const usage = try diagnostics.format("usage: {s} SOURCE.b", .{me});
-            return try diagnostics.emit(.note(usage));
+            diagnostics.emit(.note(usage));
+            return;
         }
 
         break :blk std.Io.Dir.cwd().readFileAlloc(init.io, source_path, init.arena.allocator(), .unlimited) catch |err| {
-            try diagnostics.emit(.@"error"("failed to read source code"));
-            try diagnostics.emit(.note(@errorName(err)));
+            diagnostics.emit(.@"error"("failed to read source code"));
+            diagnostics.emit(.note(@errorName(err)));
             return;
         };
     };
@@ -39,22 +41,22 @@ fn realMain(init: std.process.Init, diagnostics: *Diagnostic.S) !void {
     while (lexer.next()) |token| {
         try tokens.append(init.arena.allocator(), token);
         switch (token.kind) {
-            .@"error" => try diagnostics.emit(.{
+            .@"error" => diagnostics.emit(.{
                 .level = .@"error",
                 .message = if (token.source.len == 1) "invalid byte" else "invalid bytes",
                 .span = token.source,
             }),
-            .string_literal => if (!std.mem.endsWith(u8, token.source, "\"")) try diagnostics.emit(.{
+            .string_literal => if (!std.mem.endsWith(u8, token.source, "\"")) diagnostics.emit(.{
                 .level = .@"error",
                 .message = "unterminated string literal",
                 .span = token.source,
             }),
-            .character_literal => if (!std.mem.endsWith(u8, token.source, "'")) try diagnostics.emit(.{
+            .character_literal => if (!std.mem.endsWith(u8, token.source, "'")) diagnostics.emit(.{
                 .level = .@"error",
                 .message = "unterminated character literal",
                 .span = token.source,
             }),
-            .bcd_literal => if (!std.mem.endsWith(u8, token.source, "`")) try diagnostics.emit(.{
+            .bcd_literal => if (!std.mem.endsWith(u8, token.source, "`")) diagnostics.emit(.{
                 .level = .@"error",
                 .message = "unterminated BCD literal",
                 .span = token.source,

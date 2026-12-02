@@ -24,7 +24,7 @@ fn lowerFunction(
     const body = if (function.body()) |body|
         try lowerStatement(body, arena, diagnostics)
     else blk: {
-        try diagnostics.emit(.{
+        diagnostics.emit(.{
             .level = .@"error",
             .message = "function has no body",
             .span = function.syntax.source(),
@@ -114,7 +114,7 @@ fn lowerExpression(
         .number => |it| if (std.fmt.parseInt(i64, it.syntax.source(), 10)) |n|
             .{ .number = n }
         else |_| blk: {
-            try diagnostics.emit(.{
+            diagnostics.emit(.{
                 .level = .@"error",
                 .message = "integer literal is out of range",
                 .span = it.syntax.source(),
@@ -126,7 +126,7 @@ fn lowerExpression(
             if (Name.resolve(token)) |name| {
                 break :blk .{ .variable = name };
             } else {
-                try diagnostics.emit(.{
+                diagnostics.emit(.{
                     .level = .@"error",
                     .message = "undeclared identifier",
                     .span = token.source(),
