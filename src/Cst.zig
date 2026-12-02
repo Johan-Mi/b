@@ -65,7 +65,7 @@ pub const Builder = struct {
 
         const parents = cst.nodes.items(.parent);
         for (0..cst.nodes.len) |i| {
-            var iter = @as(Node, .{ .index = @enumFromInt(i), .cst = cst }).children();
+            var iter = Node.children(.{ .index = @enumFromInt(i), .cst = cst });
             while (iter.next()) |child| parents[@intFromEnum(child.index)] = @enumFromInt(i);
         }
 
