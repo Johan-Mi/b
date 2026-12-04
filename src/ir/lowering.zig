@@ -20,7 +20,6 @@ fn lowerFunction(
     arena: std.mem.Allocator,
     diagnostics: *Diagnostics,
 ) !ir.Function {
-    const name = try arena.dupeSentinel(u8, function.name().?.source(), 0);
     const body = if (function.body()) |body|
         try lowerStatement(body, arena, diagnostics)
     else blk: {
@@ -32,7 +31,6 @@ fn lowerFunction(
         break :blk .@"error";
     };
     return .{
-        .name = name,
         .parameter_count = 2,
         .body = body,
     };

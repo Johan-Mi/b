@@ -3,7 +3,6 @@ pub const Program = struct {
 };
 
 pub const Function = struct {
-    name: [*:0]const u8,
     parameter_count: u8,
     body: Statement,
 };
