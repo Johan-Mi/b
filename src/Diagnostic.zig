@@ -26,8 +26,10 @@ pub const S = struct {
         };
     }
 
-    pub fn format(diagnostics: *Diagnostic.S, comptime fmt: []const u8, args: anytype) ![]const u8 {
-        return try std.fmt.allocPrint(diagnostics.allocator, fmt, args);
+    pub fn format(diagnostics: *Diagnostic.S, comptime fmt: []const u8, args: anytype) []const u8 {
+        return std.fmt.allocPrint(diagnostics.allocator, fmt, args) catch |err| switch (err) {
+            error.OutOfMemory => "",
+        };
     }
 
     pub fn emit(diagnostics: *Diagnostic.S, diagnostic: Diagnostic) void {

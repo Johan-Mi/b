@@ -16,13 +16,13 @@ fn realMain(init: std.process.Init, diagnostics: *Diagnostic.S) !void {
         const me = iter.next() orelse "b";
         const source_path = iter.next() orelse {
             diagnostics.emit(.@"error"("no source file provided"));
-            const usage = try diagnostics.format("usage: {s} SOURCE.b", .{me});
+            const usage = diagnostics.format("usage: {s} SOURCE.b", .{me});
             diagnostics.emit(.note(usage));
             return;
         };
         if (iter.next()) |_| {
             diagnostics.emit(.@"error"("too many command line arguments"));
-            const usage = try diagnostics.format("usage: {s} SOURCE.b", .{me});
+            const usage = diagnostics.format("usage: {s} SOURCE.b", .{me});
             diagnostics.emit(.note(usage));
             return;
         }
